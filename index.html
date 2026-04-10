@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>GD Evaluator — AI-Powered Group Discussion Analyzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Instrument+Serif:ital@0;1&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ═══════════════════════════════ TOKENS ════════════════════════════ */
+:root{
+  --ink:#0a0c14;--ink2:#1a1d2e;--ink3:#252840;
+  --fog:#f0f0f8;--fog2:#e8e8f4;--fog3:#d8d8ee;
+  --white:#ffffff;
+  --blue:#3b6ff0;--blue2:#5a88f5;--blue-glow:rgba(59,111,240,.18);
+  --teal:#0fb88a;--teal2:#1dd4a0;--teal-glow:rgba(15,184,138,.15);
+  --amber:#f59e0b;--amber2:#fbbf24;--amber-glow:rgba(245,158,11,.15);
+  --rose:#f04060;--rose2:#f5607a;--rose-glow:rgba(240,64,96,.15);
+  --violet:#7c5cfc;--violet2:#9b80ff;--violet-glow:rgba(124,92,252,.15);
+  --lime:#7bc400;--lime2:#98d900;
+  --text-on-dark:#e8eaf8;--text2-on-dark:#9098c0;--text3-on-dark:#555c80;
+  --border:rgba(255,255,255,.08);--border2:rgba(255,255,255,.14);
+  --mono:'DM Mono',monospace;--serif:'Instrument Serif',serif;
+  --display:'Bebas Neue',sans-serif;--body:'Outfit',sans-serif;
+  --r:10px;--r-lg:16px;--r-xl:22px;
+}
+
+/* ═══════════════════════════════ RESET ═════════════════════════════ */
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;font-family:var(--body);background:var(--ink);color:var(--text-on-dark);overflow-x:hidden;}
+::-webkit-scrollbar{width:4px;} ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px;}
+
+/* ═══════════════════════════════ BG MESH ═══════════════════════════ */
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 60% 50% at 10% 10%,rgba(59,111,240,.12) 0%,transparent 70%),
+    radial-gradient(ellipse 50% 60% at 90% 80%,rgba(124,92,252,.10) 0%,transparent 70%),
+    radial-gradient(ellipse 40% 40% at 50% 50%,rgba(15,184,138,.06) 0%,transparent 70%);
+}
+.app{position:relative;z-index:1;}
+
+/* ═══════════════════════════════ LAYOUT ════════════════════════════ */
+.layout{display:flex;min-height:100vh;}
+.sidebar{
+  width:240px;min-width:240px;background:rgba(255,255,255,.03);
+  border-right:1px solid var(--border);display:flex;flex-direction:column;
+  padding:0;position:sticky;top:0;height:100vh;overflow-y:auto;
+}
+.main{flex:1;overflow-y:auto;min-height:100vh;}
+
+/* ═══════════════════════════════ SIDEBAR ═══════════════════════════ */
+.sb-logo{padding:1.5rem 1.25rem 1.25rem;border-bottom:1px solid var(--border);}
+.logo-mark{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
+.logo-hex{
+  width:36px;height:36px;border-radius:10px;
+  background:linear-gradient(135deg,var(--blue),var(--violet));
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--display);font-size:18px;color:#fff;letter-spacing:.03em;
+}
+.logo-text{font-family:var(--display);font-size:20px;letter-spacing:.06em;color:var(--white);}
+.logo-tagline{font-size:10px;font-family:var(--mono);color:var(--text3-on-dark);letter-spacing:.08em;text-transform:uppercase;}
+
+.nav{padding:.75rem 0;flex:1;}
+.nav-section{font-size:9px;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text3-on-dark);padding:.5rem 1.25rem .25rem;}
+.nav-item{
+  display:flex;align-items:center;gap:10px;padding:8px 1.25rem;cursor:pointer;
+  font-size:13px;font-weight:500;color:var(--text2-on-dark);border-left:2px solid transparent;
+  transition:all .15s;position:relative;
+}
+.nav-item:hover{color:var(--text-on-dark);background:rgba(255,255,255,.04);}
+.nav-item.active{color:var(--blue2);border-left-color:var(--blue2);background:rgba(59,111,240,.08);}
+.nav-item .ni{width:16px;height:16px;font-size:13px;opacity:.7;}
+.nav-item.active .ni{opacity:1;}
+.nav-badge{margin-left:auto;font-size:9px;font-family:var(--mono);background:rgba(59,111,240,.2);color:var(--blue2);padding:2px 7px;border-radius:10px;}
+
+.sb-footer{padding:1rem 1.25rem;border-top:1px solid var(--border);}
+.live-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--teal);margin-right:6px;animation:blink 2s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.sb-session-label{font-size:10px;font-family:var(--mono);color:var(--text3-on-dark);}
+
+/* ═══════════════════════════════ TOPBAR ════════════════════════════ */
+.topbar{
+  background:rgba(10,12,20,.85);backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);padding:0 2rem;
+  height:60px;display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:100;
+}
+.topbar-title{font-family:var(--display);font-size:24px;letter-spacing:.06em;color:var(--white);}
+.topbar-right{display:flex;align-items:center;gap:8px;}
+
+/* ═══════════════════════════════ TAGS & BADGES ═════════════════════ */
+.tag{font-size:10px;font-family:var(--mono);font-weight:500;padding:3px 10px;border-radius:20px;letter-spacing:.03em;border:1px solid;}
+.tag-blue{background:rgba(59,111,240,.12);color:var(--blue2);border-color:rgba(59,111,240,.25);}
+.tag-teal{background:rgba(15,184,138,.12);color:var(--teal2);border-color:rgba(15,184,138,.25);}
+.tag-amber{background:rgba(245,158,11,.12);color:var(--amber2);border-color:rgba(245,158,11,.25);}
+.tag-rose{background:rgba(240,64,96,.12);color:var(--rose2);border-color:rgba(240,64,96,.25);}
+.tag-violet{background:rgba(124,92,252,.12);color:var(--violet2);border-color:rgba(124,92,252,.25);}
+.tag-lime{background:rgba(123,196,0,.12);color:var(--lime2);border-color:rgba(123,196,0,.25);}
+
+/* ═══════════════════════════════ CONTENT ═══════════════════════════ */
+.content{padding:2rem;}
+
+/* ═══════════════════════════════ HERO METRICS ══════════════════════ */
+.metrics-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:1.5rem;}
+.m-card{
+  background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:var(--r-lg);
+  padding:1.1rem 1.25rem;position:relative;overflow:hidden;
+  transition:border-color .2s,transform .2s;cursor:default;
+}
+.m-card:hover{border-color:var(--border2);transform:translateY(-2px);}
+.m-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+.m-card.blue::before{background:linear-gradient(90deg,var(--blue),var(--blue2));}
+.m-card.teal::before{background:linear-gradient(90deg,var(--teal),var(--teal2));}
+.m-card.amber::before{background:linear-gradient(90deg,var(--amber),var(--amber2));}
+.m-card.violet::before{background:linear-gradient(90deg,var(--violet),var(--violet2));}
+.m-label{font-size:9px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.09em;color:var(--text3-on-dark);margin-bottom:6px;}
+.m-val{font-family:var(--display);font-size:32px;letter-spacing:.03em;color:var(--white);line-height:1;}
+.m-sub{font-size:11px;color:var(--text3-on-dark);margin-top:4px;font-family:var(--mono);}
+
+/* ═══════════════════════════════ CARDS ═════════════════════════════ */
+.card{
+  background:rgba(255,255,255,.04);border:1px solid var(--border);
+  border-radius:var(--r-xl);padding:1.25rem 1.5rem;margin-bottom:1.25rem;
+}
+.card-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;}
+.card-title{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--text2-on-dark);}
+.card-grid-2{display:grid;grid-template-columns:1.4fr 1fr;gap:1.25rem;margin-bottom:1.25rem;}
+.card-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.25rem;margin-bottom:1.25rem;}
+.card-grid-eq{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;margin-bottom:1.25rem;}
+
+/* ═══════════════════════════════ RANKING TABLE ═════════════════════ */
+.rank-header{display:grid;grid-template-columns:40px 1fr 80px 80px 80px 80px 100px;gap:8px;padding:8px 12px;font-size:9px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--text3-on-dark);border-bottom:1px solid var(--border);}
+.rank-row{
+  display:grid;grid-template-columns:40px 1fr 80px 80px 80px 80px 100px;gap:8px;
+  padding:12px 12px;border-bottom:1px solid var(--border);align-items:center;
+  cursor:pointer;transition:background .15s;border-radius:var(--r);
+}
+.rank-row:hover{background:rgba(255,255,255,.04);}
+.rank-row:last-child{border-bottom:none;}
+.rank-num{font-family:var(--display);font-size:22px;color:var(--text3-on-dark);text-align:center;}
+.rank-row:nth-child(1) .rank-num{color:var(--amber);}
+.rank-row:nth-child(2) .rank-num{color:var(--fog3);}
+.rank-row:nth-child(3) .rank-num{color:var(--amber2);opacity:.7;}
+.speaker-chip{display:flex;align-items:center;gap:8px;}
+.sp-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+.sp-name{font-size:14px;font-weight:600;color:var(--white);}
+.sp-role{font-size:10px;font-family:var(--mono);color:var(--text3-on-dark);}
+.score-big{font-family:var(--display);font-size:28px;letter-spacing:.03em;text-align:center;}
+.grade-box{font-family:var(--mono);font-size:13px;font-weight:500;padding:3px 10px;border-radius:6px;text-align:center;border:1px solid;}
+.pct-bar-wrap{display:flex;align-items:center;gap:6px;}
+.pct-bar-track{flex:1;height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;}
+.pct-bar-fill{height:100%;border-radius:3px;transition:width .8s ease;}
+
+/* ═══════════════════════════════ SPIDER / RADAR ═══════════════════ */
+.radar-wrap{position:relative;height:260px;display:flex;align-items:center;justify-content:center;}
+
+/* ═══════════════════════════════ SPEAKER DETAIL ════════════════════ */
+.detail-panel{
+  background:rgba(255,255,255,.03);border:1px solid var(--border);
+  border-radius:var(--r-xl);padding:1.5rem;margin-bottom:1.25rem;
+  display:none;
+}
+.detail-panel.open{display:block;animation:slideIn .2s ease;}
+@keyframes slideIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+
+.detail-hero{display:flex;align-items:flex-start;gap:1.5rem;margin-bottom:1.5rem;}
+.detail-avatar{
+  width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-family:var(--display);font-size:22px;flex-shrink:0;
+}
+.detail-info{flex:1;}
+.detail-name{font-family:var(--display);font-size:28px;letter-spacing:.04em;color:var(--white);}
+.detail-meta{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;}
+.dim-bars{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.dim-row{display:flex;align-items:center;gap:10px;}
+.dim-label{font-size:10px;font-family:var(--mono);color:var(--text2-on-dark);width:110px;flex-shrink:0;text-transform:uppercase;letter-spacing:.04em;}
+.dim-track{flex:1;height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;}
+.dim-fill{height:100%;border-radius:3px;}
+.dim-val{font-size:11px;font-family:var(--mono);color:var(--text3-on-dark);width:34px;text-align:right;}
+
+.utt-list{max-height:200px;overflow-y:auto;}
+.utt-row{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;font-family:var(--mono);}
+.utt-row:last-child{border-bottom:none;}
+.utt-text{flex:1;color:var(--text2-on-dark);line-height:1.5;}
+.tip-list{display:flex;flex-direction:column;gap:8px;}
+.tip-item{display:flex;gap:10px;align-items:flex-start;background:rgba(59,111,240,.06);border:1px solid rgba(59,111,240,.15);border-radius:var(--r);padding:10px 12px;}
+.tip-arrow{color:var(--blue2);font-size:12px;flex-shrink:0;margin-top:1px;}
+.tip-text{font-size:12.5px;color:var(--text2-on-dark);line-height:1.5;}
+
+/* ═══════════════════════════════ RISK METER ════════════════════════ */
+.risk-track{height:12px;border-radius:6px;background:linear-gradient(to right,var(--teal),var(--amber),var(--rose));position:relative;margin:10px 0;}
+.risk-needle{position:absolute;top:-4px;width:6px;height:20px;background:#fff;border-radius:3px;transform:translateX(-50%);box-shadow:0 0 10px rgba(0,0,0,.6);transition:left 1s cubic-bezier(.4,0,.2,1);}
+.risk-labels{display:flex;justify-content:space-between;font-size:9px;font-family:var(--mono);color:var(--text3-on-dark);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;}
+
+/* ═══════════════════════════════ UTTERANCES TAB ════════════════════ */
+.utt-feed{max-height:420px;overflow-y:auto;}
+.feed-item{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);align-items:flex-start;}
+.feed-item:last-child{border-bottom:none;}
+.feed-avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;}
+.feed-body{flex:1;}
+.feed-meta{display:flex;align-items:center;gap:6px;margin-bottom:3px;}
+.feed-speaker{font-size:13px;font-weight:600;}
+.feed-text{font-size:13px;color:var(--text2-on-dark);line-height:1.55;font-family:var(--mono);}
+.feed-num{font-size:9px;font-family:var(--mono);color:var(--text3-on-dark);margin-left:auto;}
+
+/* ═══════════════════════════════ AI NARRATIVE BOX ══════════════════ */
+.narrative-box{
+  background:linear-gradient(135deg,rgba(59,111,240,.08),rgba(124,92,252,.06));
+  border:1px solid rgba(59,111,240,.2);border-radius:var(--r-lg);
+  padding:1.25rem 1.5rem;font-family:var(--mono);font-size:13.5px;
+  color:var(--text2-on-dark);line-height:1.8;position:relative;overflow:hidden;
+}
+.narrative-box::before{
+  content:'"';position:absolute;top:-10px;left:12px;
+  font-family:var(--serif);font-size:80px;color:rgba(59,111,240,.15);
+  font-style:italic;line-height:1;
+}
+.narrative-box .narrative-text{position:relative;}
+
+/* ═══════════════════════════════ INPUT AREA ════════════════════════ */
+.input-zone{
+  background:rgba(10,12,20,.9);backdrop-filter:blur(16px);
+  border-top:1px solid var(--border);padding:1rem 2rem;
+  display:flex;gap:8px;align-items:center;position:sticky;bottom:0;z-index:100;
+}
+.input-zone input,.input-zone select{
+  background:rgba(255,255,255,.06);border:1px solid var(--border2);
+  border-radius:var(--r);color:var(--text-on-dark);font-family:var(--mono);
+  font-size:13px;padding:9px 13px;outline:none;transition:border-color .15s;
+}
+.input-zone input:focus,.input-zone select:focus{border-color:var(--blue2);}
+.input-zone input{flex:1;}
+.input-zone select option{background:var(--ink2);}
+.btn{padding:9px 18px;border-radius:var(--r);font-family:var(--mono);font-size:12px;font-weight:500;cursor:pointer;border:1px solid;transition:all .15s;letter-spacing:.02em;}
+.btn-primary{background:var(--blue);border-color:var(--blue);color:#fff;}
+.btn-primary:hover{background:var(--blue2);}
+.btn-ghost{background:transparent;border-color:var(--border2);color:var(--text2-on-dark);}
+.btn-ghost:hover{background:rgba(255,255,255,.06);color:var(--text-on-dark);}
+.btn-ai{background:linear-gradient(135deg,var(--violet),var(--blue));border-color:transparent;color:#fff;}
+.btn-ai:hover{opacity:.88;}
+.btn-teal{background:var(--teal);border-color:var(--teal);color:#fff;}
+.btn-teal:hover{background:var(--teal2);}
+
+/* ═══════════════════════════════ CLUSTER PILLS ═════════════════════ */
+.cluster-group{border:1px solid var(--border);border-radius:var(--r-lg);padding:1rem;flex:1;}
+.cluster-label{font-size:9px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.1em;margin-bottom:10px;}
+.cluster-chips{display:flex;flex-wrap:wrap;gap:6px;}
+.cluster-chip{padding:4px 12px;border-radius:20px;font-size:11px;font-family:var(--mono);font-weight:600;border:1px solid;}
+
+/* ═══════════════════════════════ MATRIX ════════════════════════════ */
+.matrix-tbl{width:100%;border-collapse:collapse;font-size:11px;font-family:var(--mono);}
+.matrix-tbl th{padding:6px 10px;color:var(--text3-on-dark);font-weight:500;}
+.matrix-tbl td{padding:6px 10px;text-align:center;border-radius:4px;}
+
+/* ═══════════════════════════════ LOADING ═══════════════════════════ */
+.spinner{width:18px;height:18px;border:2px solid var(--border2);border-top-color:var(--blue2);border-radius:50%;animation:spin .6s linear infinite;display:inline-block;vertical-align:middle;margin-right:8px;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-box{display:flex;align-items:center;justify-content:center;padding:3rem;font-family:var(--mono);font-size:13px;color:var(--text3-on-dark);}
+
+/* ═══════════════════════════════ ANIMATIONS ════════════════════════ */
+.fade-in{animation:fadeIn .4s ease;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.stagger > *{animation:fadeIn .4s ease both;}
+.stagger > *:nth-child(1){animation-delay:.05s}
+.stagger > *:nth-child(2){animation-delay:.1s}
+.stagger > *:nth-child(3){animation-delay:.15s}
+.stagger > *:nth-child(4){animation-delay:.2s}
+.stagger > *:nth-child(5){animation-delay:.25s}
+
+/* ═══════════════════════════════ TOPIC HERO ════════════════════════ */
+.topic-hero{
+  background:linear-gradient(135deg,rgba(59,111,240,.1),rgba(124,92,252,.08));
+  border:1px solid rgba(59,111,240,.18);border-radius:var(--r-xl);
+  padding:1.5rem 2rem;margin-bottom:1.5rem;position:relative;overflow:hidden;
+}
+.topic-hero::after{
+  content:'GD';position:absolute;right:1.5rem;bottom:-1.2rem;
+  font-family:var(--display);font-size:100px;color:rgba(255,255,255,.03);letter-spacing:.1em;
+}
+.topic-label{font-size:9px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--text3-on-dark);margin-bottom:6px;}
+.topic-text{font-family:var(--serif);font-size:22px;color:var(--white);line-height:1.3;font-style:italic;}
+
+/* ═══════════════════════════════ STAT CHIPS ════════════════════════ */
+.stat-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:1.25rem;}
+.stat-chip{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:20px;padding:5px 12px;}
+.stat-chip-label{font-size:9px;font-family:var(--mono);color:var(--text3-on-dark);text-transform:uppercase;letter-spacing:.06em;}
+.stat-chip-val{font-size:12px;font-weight:600;font-family:var(--mono);}
+
+/* ═══════════════════════════════ FORM ADD SPEAKER ══════════════════ */
+.add-speaker-form{display:flex;gap:8px;padding:.75rem 0;flex-wrap:wrap;}
+.add-speaker-form input{background:rgba(255,255,255,.06);border:1px solid var(--border2);border-radius:var(--r);color:var(--text-on-dark);font-family:var(--mono);font-size:12px;padding:7px 11px;outline:none;width:140px;}
+.add-speaker-form input:focus{border-color:var(--blue2);}
+
+/* ═══════════════════════════════ RESPONSIVE ════════════════════════ */
+@media(max-width:900px){
+  .sidebar{display:none;}
+  .card-grid-2,.card-grid-3,.card-grid-eq{grid-template-columns:1fr;}
+  .metrics-grid{grid-template-columns:1fr 1fr;}
+  .rank-header,.rank-row{grid-template-columns:36px 1fr 70px 60px 80px;}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="layout">
+
+<!-- ══ SIDEBAR ══════════════════════════════════════════════════════ -->
+<aside class="sidebar">
+  <div class="sb-logo">
+    <div class="logo-mark">
+      <div class="logo-hex">GD</div>
+      <div class="logo-text">EVALUATOR</div>
+    </div>
+    <div class="logo-tagline">AI · ML · Group Intelligence</div>
+  </div>
+  <nav class="nav">
+    <div class="nav-section">Analysis</div>
+    <div class="nav-item active" onclick="setTab('overview')"><span class="ni">◉</span> Overview</div>
+    <div class="nav-item" onclick="setTab('rankings')"><span class="ni">◈</span> Rankings <span class="nav-badge" id="nb-speakers">0</span></div>
+    <div class="nav-item" onclick="setTab('speakers')"><span class="ni">◎</span> Speakers</div>
+    <div class="nav-section">Intelligence</div>
+    <div class="nav-item" onclick="setTab('sentiment')"><span class="ni">◇</span> Sentiment</div>
+    <div class="nav-item" onclick="setTab('dynamics')"><span class="ni">◆</span> Dynamics</div>
+    <div class="nav-section">AI</div>
+    <div class="nav-item" onclick="setTab('ai')"><span class="ni">✦</span> AI Report</div>
+    <div class="nav-section">Session</div>
+    <div class="nav-item" onclick="setTab('input')"><span class="ni">+</span> Add Data</div>
+  </nav>
+  <div class="sb-footer">
+    <div class="sb-session-label"><span class="live-dot"></span>Session: <span id="sb-sid">gd-001</span></div>
+  </div>
+</aside>
+
+<!-- ══ MAIN ══════════════════════════════════════════════════════════ -->
+<div class="main">
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:12px">
+      <span class="topbar-title" id="topbar-title">OVERVIEW</span>
+      <span class="tag tag-blue" id="topbar-session">gd-001</span>
+    </div>
+    <div class="topbar-right">
+      <span class="tag tag-teal" id="groupthink-tag">Groupthink: —</span>
+      <button class="btn btn-ai" onclick="runEval()">✦ Run Evaluation</button>
+    </div>
+  </header>
+
+  <div style="flex:1;" id="page-body">
+    <div class="content">
+      <div class="loading-box"><span class="spinner"></span> Loading evaluation…</div>
+    </div>
+  </div>
+
+  <!-- INPUT BAR -->
+  <div class="input-zone">
+    <select id="sel-session" onchange="changeSession(this.value)">
+      <option value="gd-001">gd-001</option>
+    </select>
+    <select id="sel-speaker">
+      <option value="">Select speaker…</option>
+    </select>
+    <input id="inp-text" type="text" placeholder="Type utterance and press Enter…" />
+    <button class="btn btn-ghost" onclick="generateAI()">✦ AI Report</button>
+    <button class="btn btn-primary" onclick="addUtterance()">Add</button>
+  </div>
+</div><!-- /main -->
+</div><!-- /layout -->
+</div><!-- /app -->
+
+<script>
+// ════════════════════════════════════════════════════════════════════
+// CONFIG & STATE
+// ════════════════════════════════════════════════════════════════════
+const API    = 'http://localhost:5000/api';
+let evalData = null;
+let curTab   = 'overview';
+let curSid   = 'gd-001';
+let openSpeaker = null;
+let radarChart  = null;
+let sentChart   = null;
+let narrativeCache = null;
+
+const SPEAKER_COLORS = [
+  '#4f8ef7','#3ecf8e','#f5a623','#e879a8','#a78bfa',
+  '#f25767','#0fb88a','#fbbf24','#60a5fa','#c084fc'
+];
+
+// ════════════════════════════════════════════════════════════════════
+// UTILS
+// ════════════════════════════════════════════════════════════════════
+const $ = id => document.getElementById(id);
+async function apiFetch(path, opts={}) {
+  const r = await fetch(API+path, {headers:{'Content-Type':'application/json'},...opts});
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+function gradeColor(g) {
+  return g==='A+'?'#3ecf8e':g==='A'?'#7bc400':g==='B+'?'#f5a623':g==='B'?'#fb923c':g==='C'?'#f25767':'#888';
+}
+function sentColor(s) { return s>0?'#3ecf8e':s<0?'#f25767':'#8a8fa8'; }
+function sentTag(s) { return s>0?'tag-teal':s<0?'tag-rose':'tag-blue'; }
+function lerp(a,b,t) { return a+(b-a)*t; }
+function scoreColor(v) {
+  if(v>=80) return '#3ecf8e';
+  if(v>=60) return '#7bc400';
+  if(v>=40) return '#f5a623';
+  return '#f25767';
+}
+
+// ════════════════════════════════════════════════════════════════════
+// NAV
+// ════════════════════════════════════════════════════════════════════
+function setTab(tab) {
+  curTab = tab;
+  document.querySelectorAll('.nav-item').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(el=>{
+    if(el.textContent.trim().toLowerCase().replace(/\s+.*$/,'').startsWith(tab.slice(0,4).toLowerCase()))
+      el.classList.add('active');
+  });
+  const titles = {overview:'OVERVIEW',rankings:'RANKINGS',speakers:'SPEAKERS',
+                  sentiment:'SENTIMENT',dynamics:'DYNAMICS',ai:'AI REPORT',input:'ADD DATA'};
+  $('topbar-title').textContent = titles[tab]||tab.toUpperCase();
+  renderPage();
+}
+
+// ════════════════════════════════════════════════════════════════════
+// LOAD & EVALUATE
+// ════════════════════════════════════════════════════════════════════
+async function runEval() {
+  $('page-body').innerHTML = `<div class="content"><div class="loading-box"><span class="spinner"></span> Running ML evaluation…</div></div>`;
+  try {
+    evalData = await apiFetch(`/evaluate?session=${curSid}`);
+    narrativeCache = null;
+    updateSidebar();
+    renderPage();
+  } catch(e) {
+    $('page-body').innerHTML = `<div class="content"><div style="color:#f25767;font-family:var(--mono);font-size:13px;padding:2rem;">Error: ${e.message}<br><br>Make sure the backend is running at localhost:5000</div></div>`;
+  }
+}
+
+async function loadSessions() {
+  try {
+    const d = await apiFetch('/sessions');
+    const sel = $('sel-session');
+    sel.innerHTML = d.sessions.map(s=>`<option value="${s.id}">${s.id}</option>`).join('');
+    updateSpeakerDropdown();
+  } catch(e) {}
+}
+
+async function updateSpeakerDropdown() {
+  try {
+    const d = await apiFetch(`/utterances?session=${curSid}`);
+    const speakers = evalData?.speaker_results?.map(s=>s.speaker) || [];
+    // Get unique speakers from utterances too
+    const uttSpeakers = [...new Set(d.utterances.map(u=>u.speaker))];
+    const all = [...new Set([...speakers,...uttSpeakers])];
+    $('sel-speaker').innerHTML = '<option value="">Select speaker…</option>' +
+      all.map(s=>`<option value="${s}">${s}</option>`).join('') +
+      '<option value="__new__">+ New speaker…</option>';
+  } catch(e) {}
+}
+
+function updateSidebar() {
+  if(!evalData) return;
+  $('nb-speakers').textContent = evalData.total_speakers;
+  $('sb-sid').textContent      = evalData.session_id;
+  $('topbar-session').textContent = evalData.session_id;
+  const gt = evalData.group_dynamics.groupthink_score;
+  const gtEl = $('groupthink-tag');
+  gtEl.className = 'tag '+(gt>70?'tag-rose':gt>40?'tag-amber':'tag-teal');
+  gtEl.textContent = `Groupthink: ${evalData.group_dynamics.groupthink_level}`;
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PAGE ROUTER
+// ════════════════════════════════════════════════════════════════════
+function renderPage() {
+  if(!evalData && curTab!=='input') {
+    $('page-body').innerHTML = `<div class="content"><div class="loading-box"><span class="spinner"></span> Awaiting evaluation…</div></div>`;
+    return;
+  }
+  if(radarChart){radarChart.destroy();radarChart=null;}
+  if(sentChart){sentChart.destroy();sentChart=null;}
+  const pages = {overview:renderOverview,rankings:renderRankings,speakers:renderSpeakers,
+                 sentiment:renderSentiment,dynamics:renderDynamics,ai:renderAI,input:renderInput};
+  (pages[curTab]||renderOverview)();
+}
+
+// ════════════════════════════════════════════════════════════════════
+// OVERVIEW
+// ════════════════════════════════════════════════════════════════════
+function renderOverview() {
+  const d   = evalData;
+  const gd  = d.group_dynamics;
+  const top = d.speaker_results[0];
+  const avg = (d.speaker_results.reduce((a,s)=>a+s.overall_score,0)/d.total_speakers).toFixed(1);
+
+  $('page-body').innerHTML = `<div class="content fade-in">
+    <div class="topic-hero">
+      <div class="topic-label">Discussion Topic</div>
+      <div class="topic-text">"${d.topic}"</div>
+    </div>
+
+    <div class="metrics-grid stagger">
+      <div class="m-card blue">
+        <div class="m-label">Participants</div>
+        <div class="m-val">${d.total_speakers}</div>
+        <div class="m-sub">${d.total_utterances} total utterances</div>
+      </div>
+      <div class="m-card teal">
+        <div class="m-label">Top Performer</div>
+        <div class="m-val" style="font-size:22px;font-family:var(--display)">${top.speaker}</div>
+        <div class="m-sub">Score: ${top.overall_score}/100 · ${top.grade}</div>
+      </div>
+      <div class="m-card amber">
+        <div class="m-label">Group Avg Score</div>
+        <div class="m-val">${avg}</div>
+        <div class="m-sub">out of 100</div>
+      </div>
+      <div class="m-card violet">
+        <div class="m-label">Equity Index</div>
+        <div class="m-val">${gd.participation_equity}</div>
+        <div class="m-sub">participation balance</div>
+      </div>
+    </div>
+
+    <div class="card-grid-2">
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title">Score Leaderboard</span>
+          <span class="tag tag-blue">${d.speaker_results.length} speakers</span>
+        </div>
+        ${d.speaker_results.map((s,i)=>`
+        <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);">
+          <span style="font-family:var(--display);font-size:20px;color:${i===0?'var(--amber)':i===1?'var(--fog3)':i===2?'var(--amber2)':'var(--text3-on-dark)'};width:24px;text-align:center">${i+1}</span>
+          <div style="width:10px;height:10px;border-radius:50%;background:${s.color};flex-shrink:0"></div>
+          <span style="font-weight:600;font-size:14px;flex:1">${s.speaker}</span>
+          <span class="tag" style="font-family:var(--mono);border:1px solid ${gradeColor(s.grade)}33;background:${gradeColor(s.grade)}18;color:${gradeColor(s.grade)}">${s.grade}</span>
+          <div class="pct-bar-wrap" style="width:120px">
+            <div class="pct-bar-track" style="width:90px"><div class="pct-bar-fill" style="width:${s.overall_score}%;background:${s.color}"></div></div>
+            <span style="font-family:var(--mono);font-size:11px;color:var(--text3-on-dark)">${s.overall_score}</span>
+          </div>
+        </div>`).join('')}
+      </div>
+
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Groupthink Risk</span>
+          <span class="tag ${gd.groupthink_score>70?'tag-rose':gd.groupthink_score>40?'tag-amber':'tag-teal'}">${gd.groupthink_level}</span>
+        </div>
+        <div class="risk-labels"><span>Low</span><span>Moderate</span><span>High</span></div>
+        <div class="risk-track"><div class="risk-needle" id="gt-needle" style="left:${gd.groupthink_score}%"></div></div>
+        <div style="font-family:var(--display);font-size:36px;letter-spacing:.04em;color:${gd.groupthink_score>70?'var(--rose)':gd.groupthink_score>40?'var(--amber)':'var(--teal)'};margin-top:8px">${gd.groupthink_score}/100</div>
+        <div style="font-size:12px;font-family:var(--mono);color:var(--text2-on-dark);margin-top:8px;line-height:1.6">
+          ${gd.groupthink_score>70?'Dangerous convergence detected. Introduce structured dissent roles.':gd.groupthink_score>40?'Moderate alignment forming. Encourage minority viewpoints.':'Healthy diversity of perspectives. Good decision-making environment.'}
+        </div>
+        <div style="margin-top:16px">
+          <div class="card-title" style="margin-bottom:10px">Opinion Clusters</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${Object.entries(gd.clusters).map(([g,sps])=>sps.length?`
+              <div class="cluster-group" style="flex:initial;min-width:100px">
+                <div class="cluster-label" style="color:${g==='Proponents'?'var(--teal)':g==='Skeptics'?'var(--rose)':'var(--blue2)'}">${g}</div>
+                <div class="cluster-chips">${sps.map(s=>`<span class="cluster-chip" style="color:${g==='Proponents'?'var(--teal)':g==='Skeptics'?'var(--rose)':'var(--blue2)'};background:${g==='Proponents'?'rgba(15,184,138,.12)':g==='Skeptics'?'rgba(240,64,96,.12)':'rgba(59,111,240,.12)'};border-color:${g==='Proponents'?'rgba(15,184,138,.25)':g==='Skeptics'?'rgba(240,64,96,.25)':'rgba(59,111,240,.25)'}">${s}</span>`).join('')}</div>
+              </div>`:'').join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Recent Utterances</span><span class="tag tag-blue">${d.total_utterances} total</span></div>
+      <div class="utt-feed">
+        ${(evalData._utterances||[]).slice(-6).map((u,i)=>{
+          const sp = d.speaker_results.find(s=>s.speaker===u.speaker)||{color:'#888'};
+          return `<div class="feed-item">
+            <div class="feed-avatar" style="background:${sp.color}22;color:${sp.color}">${u.speaker.slice(0,2)}</div>
+            <div class="feed-body">
+              <div class="feed-meta">
+                <span class="feed-speaker" style="color:${sp.color}">${u.speaker}</span>
+                <span class="tag ${sentTag(u.sentiment||0)}" style="font-size:9px">${u.sentiment_label||'neutral'}</span>
+                <span class="feed-num">#${d.total_utterances-5+i+1}</span>
+              </div>
+              <div class="feed-text">${u.text}</div>
+            </div>
+          </div>`;
+        }).join('')||`<div style="font-family:var(--mono);font-size:12px;color:var(--text3-on-dark);padding:1rem 0">No utterances loaded yet.</div>`}
+      </div>
+    </div>
+  </div>`;
+}
+
+// ════════════════════════════════════════════════════════════════════
+// RANKINGS
+// ════════════════════════════════════════════════════════════════════
+function renderRankings() {
+  $('page-body').innerHTML = `<div class="content fade-in">
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">GD Performance Rankings</span><span class="tag tag-violet">ML-Scored</span></div>
+      <div class="rank-header">
+        <span>#</span><span>Candidate</span>
+        <span style="text-align:center">Score</span>
+        <span style="text-align:center">Grade</span>
+        <span>Percentile</span>
+        <span>Role</span>
+        <span></span>
+      </div>
+      ${evalData.speaker_results.map((s,i)=>`
+      <div class="rank-row" onclick="toggleDetail('${s.speaker}')">
+        <div class="rank-num">${s.rank}</div>
+        <div class="speaker-chip">
+          <div class="sp-dot" style="background:${s.color}"></div>
+          <div>
+            <div class="sp-name">${s.speaker}</div>
+            <div class="sp-role">${s.role}</div>
+          </div>
+        </div>
+        <div class="score-big" style="color:${scoreColor(s.overall_score)}">${s.overall_score}</div>
+        <div style="display:flex;justify-content:center">
+          <span class="grade-box" style="color:${gradeColor(s.grade)};border-color:${gradeColor(s.grade)}44;background:${gradeColor(s.grade)}14">${s.grade}</span>
+        </div>
+        <div class="pct-bar-wrap">
+          <div class="pct-bar-track"><div class="pct-bar-fill" style="width:${s.percentile}%;background:${s.color}"></div></div>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--text3-on-dark);width:30px;text-align:right">${s.percentile}%</span>
+        </div>
+        <div>
+          <span class="tag ${s.role==='Innovator'?'tag-violet':s.role==='Analyst'?'tag-blue':s.role==='Collaborator'?'tag-teal':'tag-amber'}">${s.role}</span>
+        </div>
+        <div style="font-family:var(--mono);font-size:10px;color:var(--text3-on-dark);text-align:center">▾ details</div>
+      </div>
+      <div class="detail-panel" id="detail-${s.speaker}">
+        ${buildDetailHTML(s)}
+      </div>`).join('')}
+    </div>
+  </div>`;
+
+  // Init radar charts for open panels (none initially)
+}
+
+function buildDetailHTML(s) {
+  const dims = s.dimensions;
+  const dimColors = {communication:'var(--blue2)',content:'var(--teal2)',leadership:'var(--amber2)',critical_thinking:'var(--rose2)',collaboration:'var(--violet2)',confidence:'var(--lime2)',uniqueness:'var(--blue2)'};
+  return `
+  <div class="detail-hero">
+    <div class="detail-avatar" style="background:${s.color}22;color:${s.color};font-size:22px;font-family:var(--display)">${s.speaker.slice(0,2)}</div>
+    <div class="detail-info">
+      <div class="detail-name" style="color:${s.color}">${s.speaker}</div>
+      <div class="detail-meta">
+        <span class="tag tag-blue">Rank #${s.rank}</span>
+        <span class="tag" style="color:${gradeColor(s.grade)};border-color:${gradeColor(s.grade)}44;background:${gradeColor(s.grade)}14">Grade ${s.grade}</span>
+        <span class="tag ${s.role==='Innovator'?'tag-violet':s.role==='Analyst'?'tag-blue':s.role==='Collaborator'?'tag-teal':'tag-amber'}">${s.role}</span>
+        <span class="tag tag-teal">${s.percentile}th percentile</span>
+      </div>
+    </div>
+    <div style="font-family:var(--display);font-size:56px;color:${scoreColor(s.overall_score)};letter-spacing:.03em;line-height:1">${s.overall_score}</div>
+  </div>
+
+  <div class="stat-chips">
+    <div class="stat-chip"><span class="stat-chip-label">Utterances</span><span class="stat-chip-val" style="color:var(--blue2)">${s.stats.utterances}</span></div>
+    <div class="stat-chip"><span class="stat-chip-label">Contribution</span><span class="stat-chip-val" style="color:var(--teal2)">${s.stats.contribution_pct}%</span></div>
+    <div class="stat-chip"><span class="stat-chip-label">Avg Words</span><span class="stat-chip-val" style="color:var(--amber2)">${s.stats.avg_words}</span></div>
+    <div class="stat-chip"><span class="stat-chip-label">Vocab Rich.</span><span class="stat-chip-val" style="color:var(--violet2)">${(s.stats.vocab_richness*100).toFixed(0)}%</span></div>
+    <div class="stat-chip"><span class="stat-chip-label">Filler Ratio</span><span class="stat-chip-val" style="color:${s.stats.filler_ratio>0.08?'var(--rose2)':'var(--teal2)'}">${(s.stats.filler_ratio*100).toFixed(1)}%</span></div>
+    <div class="stat-chip"><span class="stat-chip-label">Sentiment</span><span class="stat-chip-val" style="color:${sentColor(s.stats.avg_sentiment)}">${s.stats.avg_sentiment>=0?'+':''}${s.stats.avg_sentiment}</span></div>
+  </div>
+
+  <div class="card-grid-2" style="margin-bottom:1rem">
+    <div>
+      <div class="card-title" style="margin-bottom:12px">Performance Dimensions</div>
+      <div class="dim-bars">
+        ${Object.entries(dims).map(([k,v])=>`
+        <div class="dim-row">
+          <span class="dim-label">${k.replace('_',' ')}</span>
+          <div class="dim-track"><div class="dim-fill" style="width:${v}%;background:${dimColors[k]||'var(--blue2)'}"></div></div>
+          <span class="dim-val">${v}</span>
+        </div>`).join('')}
+      </div>
+    </div>
+    <div>
+      <div class="card-title" style="margin-bottom:12px">Utterances (${s.utterances.length})</div>
+      <div class="utt-list">
+        ${s.utterances.map(u=>`
+        <div class="utt-row">
+          <div class="utt-text">${u.text}</div>
+          <span class="tag ${sentTag(u.sentiment)}" style="font-size:9px;flex-shrink:0">${u.sentiment_label}</span>
+        </div>`).join('')}
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card-title" style="margin-bottom:10px">AI Recommendations</div>
+    <div class="tip-list">
+      ${s.recommendations.map(r=>`<div class="tip-item"><span class="tip-arrow">→</span><span class="tip-text">${r}</span></div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function toggleDetail(sp) {
+  const el = $(`detail-${sp}`);
+  if(!el) return;
+  const isOpen = el.classList.contains('open');
+  document.querySelectorAll('.detail-panel.open').forEach(p=>p.classList.remove('open'));
+  if(!isOpen) { el.classList.add('open'); openSpeaker=sp; }
+  else openSpeaker=null;
+}
+
+// ════════════════════════════════════════════════════════════════════
+// SPEAKERS (Radar charts)
+// ════════════════════════════════════════════════════════════════════
+function renderSpeakers() {
+  const sp = evalData.speaker_results;
+  $('page-body').innerHTML = `<div class="content fade-in">
+    <div class="card-grid-3" id="speaker-cards-grid">
+      ${sp.map((s,i)=>`
+      <div class="card" style="cursor:pointer;transition:border-color .2s" onmouseenter="this.style.borderColor='${s.color}55'" onmouseleave="this.style.borderColor=''">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+          <div style="width:40px;height:40px;border-radius:50%;background:${s.color}22;color:${s.color};display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:17px">${s.speaker.slice(0,2)}</div>
+          <div>
+            <div style="font-weight:700;font-size:15px">${s.speaker}</div>
+            <div style="font-family:var(--mono);font-size:10px;color:var(--text3-on-dark)">${s.role}</div>
+          </div>
+          <div style="margin-left:auto;text-align:right">
+            <div style="font-family:var(--display);font-size:28px;color:${scoreColor(s.overall_score)};line-height:1">${s.overall_score}</div>
+            <div style="font-size:10px;font-family:var(--mono);color:${gradeColor(s.grade)}">${s.grade}</div>
+          </div>
+        </div>
+        <div style="position:relative;height:180px">
+          <canvas id="radar-${i}" role="img" aria-label="Radar chart for ${s.speaker}"></canvas>
+        </div>
+        <div style="margin-top:12px">
+          ${Object.entries(s.dimensions).map(([k,v])=>`
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
+            <span style="font-size:9px;font-family:var(--mono);color:var(--text3-on-dark);width:100px;text-transform:uppercase;letter-spacing:.04em">${k.replace('_',' ')}</span>
+            <div style="flex:1;height:4px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden">
+              <div style="width:${v}%;height:100%;background:${s.color};border-radius:2px"></div>
+            </div>
+            <span style="font-size:10px;font-family:var(--mono);color:var(--text3-on-dark);width:28px;text-align:right">${v}</span>
+          </div>`).join('')}
+        </div>
+      </div>`).join('')}
+    </div>
+  </div>`;
+
+  // Draw radar charts after DOM is ready
+  setTimeout(()=>{
+    sp.forEach((s,i)=>{
+      const ctx = document.getElementById(`radar-${i}`);
+      if(!ctx) return;
+      const labels = Object.keys(s.dimensions).map(k=>k.replace('_','\n'));
+      const values = Object.values(s.dimensions);
+      new Chart(ctx,{
+        type:'radar',
+        data:{
+          labels,
+          datasets:[{data:values,borderColor:s.color,backgroundColor:s.color+'22',
+            borderWidth:2,pointBackgroundColor:s.color,pointRadius:3}]
+        },
+        options:{
+          responsive:true,maintainAspectRatio:false,
+          plugins:{legend:{display:false}},
+          scales:{r:{
+            min:0,max:100,ticks:{display:false,stepSize:25},
+            grid:{color:'rgba(255,255,255,.07)'},
+            pointLabels:{color:'rgba(255,255,255,.5)',font:{size:9,family:'DM Mono'}}
+          }}
+        }
+      });
+    });
+  },100);
+}
+
+// ════════════════════════════════════════════════════════════════════
+// SENTIMENT
+// ════════════════════════════════════════════════════════════════════
+function renderSentiment() {
+  const d = evalData;
+  const maxAbs = Math.max(...d.speaker_results.map(s=>Math.abs(s.stats.avg_sentiment)),1);
+
+  $('page-body').innerHTML = `<div class="content fade-in">
+    <div class="card-grid-eq">
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Sentiment per Speaker</span></div>
+        ${d.speaker_results.map(s=>{
+          const pos = s.stats.avg_sentiment>0?Math.round(s.stats.avg_sentiment/maxAbs*44):0;
+          const neg = s.stats.avg_sentiment<0?Math.round(-s.stats.avg_sentiment/maxAbs*44):0;
+          return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+            <span style="font-size:12px;font-weight:600;color:${s.color};width:60px;font-family:var(--mono)">${s.speaker}</span>
+            <div style="flex:1;height:7px;background:rgba(255,255,255,.07);border-radius:4px;position:relative">
+              <div style="position:absolute;right:50%;height:100%;background:var(--rose);border-radius:4px 0 0 4px;width:${neg}%"></div>
+              <div style="position:absolute;left:50%;height:100%;background:var(--teal);border-radius:0 4px 4px 0;width:${pos}%"></div>
+              <div style="position:absolute;left:50%;top:-2px;width:1px;height:11px;background:var(--border2)"></div>
+            </div>
+            <span style="font-size:11px;font-family:var(--mono);color:${sentColor(s.stats.avg_sentiment)};width:36px;text-align:right">${s.stats.avg_sentiment>=0?'+':''}${s.stats.avg_sentiment}</span>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Sentiment Timeline</span></div>
+        <div style="position:relative;height:200px">
+          <canvas id="sent-chart-main" role="img" aria-label="Sentiment timeline">Sentiment over time</canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Utterance Sentiment Breakdown</span><span class="tag tag-blue">${d.total_utterances} messages</span></div>
+      <div style="max-height:360px;overflow-y:auto">
+        ${d.timeline.map((t,i)=>{
+          const sp = d.speaker_results.find(s=>s.speaker===t.speaker)||{color:'#888'};
+          return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border)">
+            <div style="width:24px;height:24px;border-radius:50%;background:${sp.color}22;color:${sp.color};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0">${t.speaker.slice(0,2)}</div>
+            <span style="flex:1;font-size:12px;font-family:var(--mono);color:var(--text2-on-dark)">${t.text_preview}</span>
+            <span class="tag ${sentTag(t.raw)}" style="font-size:9px;flex-shrink:0">${t.raw>=0?'+':''}${t.raw}</span>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+  </div>`;
+
+  setTimeout(()=>{
+    const ctx = document.getElementById('sent-chart-main');
+    if(!ctx||!window.Chart) return;
+    const colors = d.timeline.map(t=>{
+      const sp = d.speaker_results.find(s=>s.speaker===t.speaker)||{color:'#888'};
+      return sp.color;
+    });
+    sentChart = new Chart(ctx,{
+      type:'line',
+      data:{
+        labels:d.timeline.map(t=>`#${t.index}`),
+        datasets:[
+          {label:'Raw',data:d.timeline.map(t=>t.raw),borderColor:'rgba(255,255,255,.15)',pointBackgroundColor:colors,pointRadius:5,tension:.3,fill:false,borderWidth:1},
+          {label:'Rolling',data:d.timeline.map(t=>t.rolling),borderColor:'#4f8ef7',backgroundColor:'rgba(79,142,247,.08)',tension:.4,fill:true,borderWidth:2,pointRadius:0}
+        ]
+      },
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:false}},
+        scales:{
+          x:{ticks:{color:'rgba(255,255,255,.3)',font:{size:9,family:'DM Mono'}},grid:{color:'rgba(255,255,255,.04)'}},
+          y:{ticks:{color:'rgba(255,255,255,.3)',font:{size:9,family:'DM Mono'}},grid:{color:'rgba(255,255,255,.04)'}}
+        }
+      }
+    });
+  },100);
+}
+
+// ════════════════════════════════════════════════════════════════════
+// DYNAMICS
+// ════════════════════════════════════════════════════════════════════
+function renderDynamics() {
+  const d  = evalData;
+  const gd = d.group_dynamics;
+  const sp = d.speaker_results;
+
+  $('page-body').innerHTML = `<div class="content fade-in">
+    <div class="card-grid-2">
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Participation Distribution</span></div>
+        <div style="position:relative;height:220px">
+          <canvas id="contrib-chart" role="img" aria-label="Participation distribution">Participation chart</canvas>
+        </div>
+        <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px">
+          ${sp.map(s=>`<span style="display:flex;align-items:center;gap:5px;font-size:11px;font-family:var(--mono);color:var(--text2-on-dark)"><span style="width:9px;height:9px;border-radius:2px;background:${s.color};display:inline-block"></span>${s.speaker} ${s.stats.contribution_pct}%</span>`).join('')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Semantic Similarity Matrix</span></div>
+        ${d.similarity_matrix.length>=2?`
+        <div style="overflow-x:auto">
+          <table class="matrix-tbl">
+            <thead><tr><td></td>${d.similarity_speakers.map(s=>`<th style="color:${(sp.find(x=>x.speaker===s)||{color:'#888'}).color}">${s}</th>`).join('')}</tr></thead>
+            <tbody>
+              ${d.similarity_matrix.map((row,i)=>`<tr>
+                <th style="color:${(sp.find(x=>x.speaker===row.speaker)||{color:'#888'}).color}">${row.speaker}</th>
+                ${row.similarities.map((sim,j)=>`<td style="background:rgba(79,142,247,${(sim*0.5).toFixed(2)});color:${sim>0.7?'var(--teal2)':'var(--text3-on-dark)';border-radius:'4px'}">${sim.toFixed(2)}</td>`).join('')}
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`:`<div style="font-family:var(--mono);font-size:12px;color:var(--text3-on-dark)">Need ≥2 speakers for matrix.</div>`}
+      </div>
+    </div>
+
+    <div class="card-grid-3">
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Participation Equity</span></div>
+        <div style="font-family:var(--display);font-size:48px;color:${gd.participation_equity>70?'var(--teal)':gd.participation_equity>50?'var(--amber)':'var(--rose)'};line-height:1">${gd.participation_equity}</div>
+        <div style="font-size:11px;font-family:var(--mono);color:var(--text3-on-dark);margin-top:4px">out of 100</div>
+        <div style="font-size:12px;font-family:var(--mono);color:var(--text2-on-dark);margin-top:12px;line-height:1.6">${gd.participation_equity>70?'Balanced participation across speakers.':gd.participation_equity>50?'Slightly unequal. A few speakers dominate.':'Heavily skewed. Facilitate quieter participants.'}</div>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">ML Role Clusters</span></div>
+        ${Object.entries({'Innovator':sp.filter(s=>s.role==='Innovator'),'Analyst':sp.filter(s=>s.role==='Analyst'),'Collaborator':sp.filter(s=>s.role==='Collaborator'),'Follower':sp.filter(s=>s.role==='Follower')}).filter(([,v])=>v.length).map(([role,members])=>`
+        <div style="margin-bottom:10px">
+          <div style="font-size:9px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--text3-on-dark);margin-bottom:6px">${role}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${members.map(s=>`<span class="cluster-chip" style="color:${s.color};background:${s.color}18;border-color:${s.color}44">${s.speaker}</span>`).join('')}
+          </div>
+        </div>`).join('')}
+      </div>
+
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Overall Session Sentiment</span></div>
+        <div style="font-family:var(--display);font-size:48px;color:${sentColor(gd.overall_sentiment)};line-height:1">${gd.overall_sentiment>=0?'+':''}${gd.overall_sentiment}</div>
+        <div style="font-size:11px;font-family:var(--mono);color:${sentColor(gd.overall_sentiment)};margin-top:4px;text-transform:uppercase;letter-spacing:.06em">${gd.sentiment_label}</div>
+        <div style="margin-top:16px">
+          <div class="card-title" style="margin-bottom:8px">Opinion Split</div>
+          ${Object.entries(gd.clusters).map(([g,sps])=>`
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+            <span style="font-size:10px;font-family:var(--mono);color:var(--text2-on-dark);width:80px">${g}</span>
+            <div style="flex:1;height:5px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden">
+              <div style="width:${Math.round(sps.length/d.total_speakers*100)}%;height:100%;background:${g==='Proponents'?'var(--teal)':g==='Skeptics'?'var(--rose)':'var(--blue2)'}"></div>
+            </div>
+            <span style="font-size:10px;font-family:var(--mono);color:var(--text3-on-dark)">${sps.length}</span>
+          </div>`).join('')}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Influence Map <span style="font-weight:400;text-transform:none;letter-spacing:0">(participation vs sentiment)</span></span></div>
+      <div style="position:relative;height:220px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:rgba(0,0,0,.2)">
+        <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--border)"></div>
+        <div style="position:absolute;bottom:50%;left:0;right:0;height:1px;background:var(--border)"></div>
+        <div style="position:absolute;bottom:6px;left:4%;font-size:9px;font-family:var(--mono);color:var(--text3-on-dark)">Negative</div>
+        <div style="position:absolute;bottom:6px;right:4%;font-size:9px;font-family:var(--mono);color:var(--text3-on-dark)">Positive</div>
+        <div style="position:absolute;top:4px;left:4%;font-size:9px;font-family:var(--mono);color:var(--text3-on-dark)">Low Participation</div>
+        ${sp.map(s=>{
+          const xPct = Math.round(((s.stats.avg_sentiment+2)/4)*82+4);
+          const yPct = Math.round((1-s.stats.contribution_pct/100)*80+5);
+          const size = Math.round(22+s.stats.contribution_pct*.6);
+          return `<div style="position:absolute;left:${xPct}%;top:${yPct}%;width:${size}px;height:${size}px;border-radius:50%;background:${s.color}22;border:2px solid ${s.color};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:${s.color};transform:translate(-50%,-50%);font-family:var(--mono);transition:all .3s" title="${s.speaker}: ${s.stats.contribution_pct}% participation">${s.speaker.slice(0,2)}</div>`;
+        }).join('')}
+      </div>
+    </div>
+  </div>`;
+
+  setTimeout(()=>{
+    const ctx = document.getElementById('contrib-chart');
+    if(!ctx||!window.Chart) return;
+    new Chart(ctx,{
+      type:'doughnut',
+      data:{
+        labels:sp.map(s=>s.speaker),
+        datasets:[{data:sp.map(s=>s.stats.contribution_pct),backgroundColor:sp.map(s=>s.color+'cc'),borderColor:sp.map(s=>s.color),borderWidth:1.5,hoverOffset:4}]
+      },
+      options:{
+        responsive:true,maintainAspectRatio:false,cutout:'68%',
+        plugins:{legend:{display:false},tooltip:{bodyFont:{family:'DM Mono',size:11}}}
+      }
+    });
+  },100);
+}
+
+// ════════════════════════════════════════════════════════════════════
+// AI REPORT
+// ════════════════════════════════════════════════════════════════════
+function renderAI() {
+  const cached = narrativeCache;
+  $('page-body').innerHTML = `<div class="content fade-in">
+    <div class="card" style="margin-bottom:1.25rem">
+      <div class="card-hdr">
+        <span class="card-title">AI-Generated GD Report</span>
+        <div style="display:flex;gap:8px">
+          <span class="tag tag-violet" id="ai-engine-tag">Rule-based</span>
+          <button class="btn btn-ai" onclick="generateAI()">✦ Regenerate</button>
+        </div>
+      </div>
+      <div id="narrative-content">
+        ${cached?`<div class="narrative-box"><div class="narrative-text">${cached.text}</div></div>`:
+          `<div style="font-family:var(--mono);font-size:12px;color:var(--text3-on-dark)">Click "✦ Regenerate" to generate an AI-powered analysis.</div>`}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Per-Candidate Summary</span></div>
+      ${evalData.speaker_results.map(s=>`
+      <div style="padding:14px 0;border-bottom:1px solid var(--border)">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <div style="width:8px;height:8px;border-radius:50%;background:${s.color}"></div>
+          <span style="font-weight:700;font-size:15px">${s.speaker}</span>
+          <span style="font-family:var(--display);font-size:20px;color:${scoreColor(s.overall_score)};margin-left:auto">${s.overall_score}</span>
+          <span class="grade-box" style="color:${gradeColor(s.grade)};border-color:${gradeColor(s.grade)}44;background:${gradeColor(s.grade)}14">${s.grade}</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px">
+          ${s.recommendations.map(r=>`<div style="display:flex;gap:8px;font-size:12px;font-family:var(--mono);color:var(--text2-on-dark)"><span style="color:${s.color}">→</span>${r}</div>`).join('')}
+        </div>
+      </div>`).join('')}
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Scoring Methodology</span></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+        ${Object.entries(evalData.weights_used).map(([k,v])=>`
+        <div style="background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:var(--r);padding:10px">
+          <div style="font-size:9px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--text3-on-dark);margin-bottom:4px">${k.replace('_',' ')}</div>
+          <div style="font-family:var(--display);font-size:24px;color:var(--blue2)">${Math.round(v*100)}%</div>
+          <div style="height:4px;background:rgba(255,255,255,.07);border-radius:2px;margin-top:6px;overflow:hidden">
+            <div style="width:${Math.round(v*100)}%;height:100%;background:var(--blue2);border-radius:2px"></div>
+          </div>
+        </div>`).join('')}
+      </div>
+      <div style="margin-top:14px;font-size:11.5px;font-family:var(--mono);color:var(--text2-on-dark);line-height:1.7">
+        ML models used: <span style="color:var(--blue2)">TF-IDF</span> for vocabulary uniqueness ·
+        <span style="color:var(--teal2)">SVD/LSA</span> for topic diversity ·
+        <span style="color:var(--violet2)">Cosine Similarity</span> for semantic alignment ·
+        <span style="color:var(--amber2)">K-Means</span> for role clustering ·
+        <span style="color:var(--rose2)">Percentile Scoring</span> for comparative ranking.
+      </div>
+    </div>
+  </div>`;
+
+  if(cached) {
+    const tag = $('ai-engine-tag');
+    if(tag) { tag.textContent = cached.engine==='claude'?'Claude AI':'Rule-based'; tag.className=`tag ${cached.engine==='claude'?'tag-violet':'tag-blue'}`; }
+  }
+}
+
+async function generateAI() {
+  setTab('ai');
+  const nc = $('narrative-content');
+  if(nc) nc.innerHTML = `<div class="loading-box"><span class="spinner"></span> Generating AI analysis…</div>`;
+  try {
+    const d = await apiFetch(`/narrative?session=${curSid}`);
+    narrativeCache = {text: d.narrative, engine: d.engine};
+    const nc2 = $('narrative-content');
+    if(nc2) {
+      nc2.innerHTML = `<div class="narrative-box"><div class="narrative-text">${d.narrative}</div></div>`;
+      nc2.classList.add('fade-in');
+    }
+    const tag = $('ai-engine-tag');
+    if(tag) { tag.textContent = d.engine==='claude'?'Claude AI':'Rule-based'; tag.className=`tag ${d.engine==='claude'?'tag-violet':'tag-blue'}`; }
+  } catch(e) {
+    const nc3 = $('narrative-content');
+    if(nc3) nc3.innerHTML = `<div style="color:var(--rose);font-family:var(--mono);font-size:12px">Error: ${e.message}</div>`;
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// INPUT TAB
+// ════════════════════════════════════════════════════════════════════
+function renderInput() {
+  $('page-body').innerHTML = `<div class="content fade-in">
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Create New Session</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="new-sid" type="text" placeholder="session-id (e.g. gd-002)" style="background:rgba(255,255,255,.06);border:1px solid var(--border2);border-radius:var(--r);color:var(--text-on-dark);font-family:var(--mono);font-size:13px;padding:9px 13px;outline:none;width:200px">
+        <input id="new-topic" type="text" placeholder="Discussion topic…" style="background:rgba(255,255,255,.06);border:1px solid var(--border2);border-radius:var(--r);color:var(--text-on-dark);font-family:var(--mono);font-size:13px;padding:9px 13px;outline:none;flex:1">
+        <button class="btn btn-teal" onclick="createSession()">Create</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Add Speakers</span></div>
+      <div class="add-speaker-form">
+        <input id="sp-name" type="text" placeholder="Speaker name" />
+        <input id="sp-color" type="color" value="#4f8ef7" style="width:44px;height:36px;padding:2px;background:rgba(255,255,255,.06);border:1px solid var(--border2);border-radius:var(--r);cursor:pointer">
+        <button class="btn btn-primary" onclick="addSpeaker()">Add Speaker</button>
+      </div>
+      <div id="speaker-list" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Batch Import (Paste CSV)</span></div>
+      <div style="font-size:11px;font-family:var(--mono);color:var(--text3-on-dark);margin-bottom:10px">Format: Speaker,Message (one per line, no header needed)</div>
+      <textarea id="csv-input" rows="6" placeholder="Arjun,I think we should launch next month.&#10;Priya,I agree but we need more testing.&#10;Rahul,That analogy is flawed…" style="width:100%;background:rgba(255,255,255,.06);border:1px solid var(--border2);border-radius:var(--r);color:var(--text-on-dark);font-family:var(--mono);font-size:12px;padding:10px 12px;outline:none;resize:vertical;line-height:1.6"></textarea>
+      <div style="margin-top:10px;display:flex;gap:8px">
+        <button class="btn btn-primary" onclick="importCSV()">Import</button>
+        <button class="btn btn-ghost" onclick="$('csv-input').value=''">Clear</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">Current Utterances</span><span class="tag tag-blue" id="utt-count-tag">0</span></div>
+      <div id="utt-list-input" style="max-height:300px;overflow-y:auto;font-family:var(--mono);font-size:12px"></div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-top:1rem">
+      <button class="btn btn-ai" onclick="runEval();setTab('overview')">✦ Run ML Evaluation</button>
+      <button class="btn btn-ghost" onclick="clearSession()">Clear Session</button>
+    </div>
+  </div>`;
+
+  loadInputTab();
+}
+
+async function loadInputTab() {
+  try {
+    const d = await apiFetch(`/utterances?session=${curSid}`);
+    $('utt-count-tag').textContent = d.utterances.length;
+    const list = $('utt-list-input');
+    if(!d.utterances.length) { list.innerHTML = `<div style="color:var(--text3-on-dark);padding:.5rem">No utterances yet.</div>`; return; }
+    list.innerHTML = d.utterances.map((u,i)=>`
+      <div style="display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
+        <span style="color:var(--text3-on-dark);width:24px;text-align:right">${i+1}</span>
+        <span style="color:var(--blue2);font-weight:600;width:70px;flex-shrink:0">${u.speaker}</span>
+        <span style="flex:1;color:var(--text2-on-dark);line-height:1.5">${u.text}</span>
+        <button onclick="deleteUtt('${u.id}')" style="background:none;border:none;cursor:pointer;color:var(--text3-on-dark);font-size:16px;padding:0 4px" title="Delete">×</button>
+      </div>`).join('');
+
+    // Also populate speaker list
+    const speakers = [...new Set(d.utterances.map(u=>u.speaker))];
+    const sl = $('speaker-list');
+    if(sl) sl.innerHTML = speakers.map((s,i)=>`<span style="display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-size:11px;font-family:var(--mono)"><span style="width:8px;height:8px;border-radius:50%;background:${SPEAKER_COLORS[i%SPEAKER_COLORS.length]}"></span>${s}</span>`).join('');
+  } catch(e) {}
+}
+
+async function createSession() {
+  const sid   = $('new-sid').value.trim() || `gd-${Date.now()}`;
+  const topic = $('new-topic').value.trim() || 'Open Discussion';
+  try {
+    await apiFetch('/sessions',{method:'POST',body:JSON.stringify({session_id:sid,topic})});
+    curSid = sid;
+    $('sb-sid').textContent = curSid;
+    $('topbar-session').textContent = curSid;
+    await loadSessions();
+    loadInputTab();
+    alert(`Session '${sid}' created!`);
+  } catch(e) { alert('Error: '+e.message); }
+}
+
+async function addSpeaker() {
+  const name  = $('sp-name').value.trim();
+  const color = $('sp-color').value;
+  if(!name) return;
+  // Speaker is auto-registered on first utterance; just pre-populate dropdown
+  const sel = $('sel-speaker');
+  const exists = [...sel.options].some(o=>o.value===name);
+  if(!exists) {
+    const opt = document.createElement('option');
+    opt.value = opt.textContent = name;
+    sel.insertBefore(opt, sel.lastElementChild);
+  }
+  $('sp-name').value = '';
+  const sl = $('speaker-list');
+  if(sl) { const span=document.createElement('span'); span.style.cssText=`display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-size:11px;font-family:var(--mono)`; span.innerHTML=`<span style="width:8px;height:8px;border-radius:50%;background:${color}"></span>${name}`; sl.appendChild(span); }
+}
+
+async function importCSV() {
+  const raw = $('csv-input').value.trim();
+  if(!raw) return;
+  const lines = raw.split('\n').filter(l=>l.trim());
+  let added = 0;
+  for(const line of lines) {
+    const idx  = line.indexOf(',');
+    if(idx<0) continue;
+    const sp   = line.slice(0,idx).trim();
+    const text = line.slice(idx+1).trim();
+    if(!sp||!text) continue;
+    try {
+      await apiFetch('/utterance',{method:'POST',body:JSON.stringify({speaker:sp,text,session:curSid})});
+      added++;
+    } catch(e) {}
+  }
+  alert(`Imported ${added} utterances.`);
+  $('csv-input').value = '';
+  loadInputTab();
+  updateSpeakerDropdown();
+}
+
+async function deleteUtt(id) {
+  try {
+    await apiFetch(`/utterance/${id}?session=${curSid}`,{method:'DELETE'});
+    loadInputTab();
+  } catch(e) {}
+}
+
+async function clearSession() {
+  if(!confirm('Clear all utterances from this session?')) return;
+  await apiFetch(`/sessions/${curSid}/clear`,{method:'POST'});
+  evalData = null;
+  narrativeCache = null;
+  loadInputTab();
+}
+
+// ════════════════════════════════════════════════════════════════════
+// ADD UTTERANCE (bottom bar)
+// ════════════════════════════════════════════════════════════════════
+async function addUtterance() {
+  let sp   = $('sel-speaker').value;
+  const tx = $('inp-text').value.trim();
+  if(!sp || sp==='__new__') { sp = prompt('New speaker name:'); if(!sp) return; }
+  if(!tx) return;
+  $('inp-text').value = '';
+  try {
+    await apiFetch('/utterance',{method:'POST',body:JSON.stringify({speaker:sp,text:tx,session:curSid})});
+    await runEval();
+    updateSpeakerDropdown();
+  } catch(e) { console.error(e); }
+}
+
+async function changeSession(sid) {
+  curSid = sid;
+  evalData = null;
+  narrativeCache = null;
+  $('sb-sid').textContent     = curSid;
+  $('topbar-session').textContent = curSid;
+  await runEval();
+  updateSpeakerDropdown();
+}
+
+// ════════════════════════════════════════════════════════════════════
+// KEYBOARD
+// ════════════════════════════════════════════════════════════════════
+document.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && document.activeElement===$('inp-text')) addUtterance();
+});
+
+// ════════════════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════════════════
+(async()=>{
+  await loadSessions();
+  await runEval();
+  updateSpeakerDropdown();
+})();
+</script>
+</body>
+</html>

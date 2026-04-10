@@ -1,0 +1,10 @@
+flask==3.0.3
+flask-cors==4.0.1
+scikit-learn==1.4.2
+numpy==1.26.4
+scipy==1.13.0
+
+# Optional — for Claude AI narrative:
+# anthropic>=0.28.0
+# Run: pip install anthropic
+# Then: export ANTHROPIC_API_KEY=sk-ant-...
